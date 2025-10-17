@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Mumuji Store — ขายโค้ดสตรีมมิ่งถูกลิขสิทธิ์</title>
+  <meta name="description" content="ร้านขายโค้ดสตรีมมิ่งถูกลิขสิทธิ์ — Netflix, Disney+, Spotify, YouTube Premium, VIU" />
+  <!--
+    Mumuji Store — Single-file demo storefront
+    ------------------------------------------------------------------
+    สิ่งที่รวมไว้ในไฟล์นี้:
+    - หน้าแสดงสินค้า (โค้ดบัตรของขวัญ/โค้ดเติม)
+    - ตะกร้าสินค้า + เค้าโครงระบบสั่งซื้อ (modal) สำหรับทดลอง
+    - ระบบส่งโค้ดอัตโนมัติแบบจำลอง (แสดงโค้ดหลังชำระสำเร็จ)
+    - ปุ่มส่งอีเมล (mailto:) และลิงก์ LINE เพื่อให้ลูกค้าติดต่อ
+    - คำอธิบายสั้น ๆ สำหรับเชื่อมต่อระบบส่งโค้ดจริง (webhook / email API / payment gateway)
+
+    วิธีใช้งาน (สั้น):
+    1) เปิดไฟล์นี้บนเบราว์เซอร์ (or deploy to Netlify / Vercel / any static host)
+    2) เชื่อมต่อ payment gateway (เช่น Omise, 2C2P, Stripe) โดยเรียก API จาก backend ของคุณ
+    3) ตั้ง endpoint (/api/deliver-code) ที่รับ callback จาก payment และส่งโค้ดจริงให้ลูกค้าทางอีเมลหรือ LINE
+
+    หมายเหตุสำคัญ:
+    - ไฟล์นี้เป็นหน้าต้นแบบ (frontend) เท่านั้น — ไม่เชื่อมต่อระบบจ่ายเงินจริง
+    - อย่าลืมใช้แหล่งโค้ด/บัตรเติมจากผู้ให้บริการที่ได้รับอนุญาตเสมอ
+  -->
+  <style>
+    :root{--bg:#f8fcff;--card:#ffffff;--accent:#0ea5e9;--accent-2:#60a5fa;--muted:#6b7280;--radius:14px}
+    *{box-sizing:border-box}
+    body{font-family:Inter,system-ui,Segoe UI,Roboto,'Noto Sans',-apple-system,"Helvetica Neue",Arial; margin:0;background:linear-gradient(180deg,var(--bg),#ffffff);color:#0f172a}
+    header{display:flex;align-items:center;justify-content:space-between;padding:20px 24px}
+    .brand{display:flex;align-items:center;gap:12px}
+    .logo{width:48px;height:48px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent-2));display:flex;align-items:center;justify-content:center;color:white;font-weight:700;font-size:20px}
+    .title{font-weight:700;font-size:18px}
+    .tag{color:var(--muted);font-size:13px}
+    .container{max-width:1100px;margin:18px auto;padding:0 18px}
+    .hero{background:var(--card);border-radius:var(--radius);padding:18px;display:flex;gap:18px;align-items:center}
+    .hero .left{flex:1}
+    .hero h1{margin:0;font-size:22px}
+    .hero p{margin:8px 0;color:var(--muted)}
+    .actions{display:flex;gap:10px}
+    .btn{background:var(--accent);color:white;padding:10px 14px;border-radius:10px;border:none;cursor:pointer}
+    .btn.secondary{background:transparent;color:var(--accent);border:1px solid rgba(14,165,233,.15)}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:18px;margin-top:18px}
+    .card{background:var(--card);border-radius:12px;padding:14px;box-shadow:0 6px 18px rgba(6,12,34,.06);display:flex;flex-direction:column;gap:8px}
+    .product-title{display:flex;align-items:center;gap:10px}
+    .pill{background:linear-gradient(90deg,rgba(14,165,233,.08),rgba(96,165,250,.06));padding:6px 10px;border-radius:999px;font-weight:600}
+    .price{font-size:18px;font-weight:700}
+    .meta{color:var(--muted);font-size:13px}
+    footer{padding:18px;text-align:center;color:var(--muted);font-size:13px}
+    /* modal */
+    .modal-backdrop{position:fixed;inset:0;background:rgba(2,6,23,.45);display:none;align-items:center;justify-content:center;padding:20px}
+    .modal{width:100%;max-width:520px;background:var(--card);border-radius:12px;padding:18px}
+    .field{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+    input,select,textarea{padding:10px;border-radius:10px;border:1px solid #e6eef8;background:#fbfdff}
+    .small{font-size:12px;color:var(--muted)}
+    .order-success{background:linear-gradient(180deg,#ecfeff,#f8fbff);padding:12px;border-radius:10px;border:1px dashed rgba(14,165,233,.18)}
+    .codebox{background:#0b1220;color:#bde9ff;padding:10px;border-radius:8px;font-family:monospace;display:flex;justify-content:space-between;align-items:center}
+    .copy-btn{background:transparent;border:1px dashed rgba(255,255,255,.12);padding:6px 8px;border-radius:8px;color:inherit;cursor:pointer}
+    @media(max-width:640px){.hero{flex-direction:column;align-items:flex-start}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">M</div>
+      <div>
+        <div class="title">Mumuji Store</div>
+        <div class="tag">โค้ดสตรีมมิ่งถูกลิขสิทธิ์ — ส่งโค้ดอัตโนมัติ</div>
+      </div>
+    </div>
+    <nav>
+      <button class="btn" id="openCart">ตะกร้า (<span id="cartCount">0</span>)</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="left">
+        <h1>ซื้อโค้ดสตรีมถูกลิขสิทธิ์ ง่าย — เร็ว — ปลอดภัย</h1>
+        <p>Netflix • Disney+ • Spotify • YouTube Premium • VIU — เลือกแพ็กเกจแล้วชำระ รับโค้ดทันทีทางอีเมลหรือ LINE</p>
+        <div class="actions">
+          <button class="btn" onclick="scrollToProducts()">เลือกสินค้า</button>
+          <a class="btn secondary" href="#contact">ติดต่อเรา</a>
+        </div>
+      </div>
+      <div style="width:220px">
+        <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='140'><rect rx='12' width='220' height='140' fill='%230ea5e9'/><text x='50%' y='55%' fill='white' font-size='20' text-anchor='middle' font-family='Inter'>Mumuji</text></svg>" alt="logo" style="width:100%;border-radius:10px"/>
+      </div>
+    </section>
+
+    <!-- product grid -->
+    <section id="products" class="grid" aria-label="รายการสินค้า">
+      <!-- JS will populate products here -->
+    </section>
+
+    <!-- contact & info -->
+    <section id="contact" style="margin-top:18px;display:grid;grid-template-columns:1fr 340px;gap:18px">
+      <div style="background:var(--card);padding:14px;border-radius:12px">
+        <h3>ทำไมเลือก Mumuji Store?</h3>
+        <ul>
+          <li>สินค้าถูกลิขสิทธิ์ — รับโค้ดจากซัพพลายเออร์ที่ได้รับอนุญาต</li>
+          <li>ส่งโค้ดอัตโนมัติหลังชำระ (ต้องเชื่อมต่อกับ backend)</li>
+          <li>บริการลูกค้า via LINE / Facebook ตอบไว</li>
+        </ul>
+        <h4>ขั้นตอนซื้อ</h4>
+        <ol>
+          <li>เลือกสินค้า → ใส่ตะกร้า</li>
+          <li>ชำระเงินผ่านช่องทางที่คุณกำหนด</li>
+          <li>รับโค้ดทางอีเมลหรือ LINE</li>
+        </ol>
+      </div>
+      <aside style="background:var(--card);padding:14px;border-radius:12px">
+        <h4>ติดต่อร้าน</h4>
+        <p class="small">LINE: <a id="lineLink" href="https://line.me/R/ti/p/%4010.bxbyiex" target="_blank">10.bxbyiex</a></p>
+        <p class="small">Facebook: <a href="#">Mumuji Store</a></p>
+        <p class="small">อีเมล: <a id="emailLink" href="nannxisss@gmail.com">mumuji.store</a></p>
+        <div style="margin-top:12px"><button class="btn" onclick="openContactForm()">ทักเราทาง LINE</button></div>
+      </aside>
+    </section>
+
+    <section style="margin-top:18px">
+      <div style="background:var(--card);padding:14px;border-radius:12px">
+        <h4>คำเตือนและข้อปฏิบัติ</h4>
+        <ul>
+          <li>ร้านไม่ขายบัญชีแชร์หรือบัญชีนอกระบบ</li>
+          <li>ใช้แหล่งบัตร/โค้ดจากซัพพลายเออร์ที่ได้รับอนุญาตเท่านั้น</li>
+          <li>เมื่อเชื่อมต่อระบบจริง ให้ใช้ HTTPS และยืนยัน callback จาก payment gateway</li>
+        </ul>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    © <span id="year"></span> Mumuji Store — ขายโค้ดสตรีมถูกลิขสิทธิ์
+  </footer>
+
+  <!-- cart / checkout modal -->
+  <div class="modal-backdrop" id="modal">
+    <div class="modal" role="dialog" aria-modal="true">
+      <div id="modalContent">
+        <!-- JS renders content here -->
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Product data (ตัวอย่าง) — เปลี่ยนราคาและ SKU ได้ตามต้องการ
+    const PRODUCTS = [
+      {id:'netflix_1m', title:'Netflix 1 วัน', provider:'Netflix', price:7, desc:'แพ็กมาตรฐาน 1 วัน'},
+      {id:'netflix_3m', title:'Netflix 7 วัน', provider:'Netflix', price:55, desc:'แพ็ก 7 วัน (ประหยัด)'} ,
+      {id:'disney_1m', title:'Disney+ Hotstar 1 วัน', provider:'Disney+', price:5, desc:'สมาชิกประหยัด 1 วัน'},
+      {id:'disney_1m', title:'Disney+ Hotstar 7 วัน', provider:'Disney+', price:30, desc:'สมาชิกประหยัด 7 วัน'},
+      {id:'spotify_3m', title:'Spotify Premium 7 วัน', provider:'Spotify', price:20, desc:'ฟังแบบไม่มีโฆษณา'},
+      {id:'spotify_3m', title:'Spotify Premium 14 วัน', provider:'Spotify', price:45, desc:'ฟังแบบไม่มีโฆษณา'},
+      {id:'youtube_1m', title:'YouTube Premium 1 เดือน', provider:'YouTube', price:70, desc:'ดูไม่มีโฆษณา + background play'},
+      {id:'viu_1m', title:'VIU VIP 1 เดือน', provider:'VIU', price:69, desc:'รับชมซีรีส์เร็วกว่า'}
+    ];
+
+    const cart = [];
+    const productsEl = document.getElementById('products');
+    const cartCount = document.getElementById('cartCount');
+    const modal = document.getElementById('modal');
+    const modalContent = document.getElementById('modalContent');
+
+    function renderProducts(){
+      productsEl.innerHTML = '';
+      PRODUCTS.forEach(p => {
+        const card = document.createElement('article'); card.className='card';
+        card.innerHTML = `
+          <div class="product-title">
+            <div style="flex:1">
+              <div style="font-weight:700">${p.title}</div>
+              <div class="meta">${p.provider} • ${p.desc}</div>
+            </div>
+            <div class="pill">${p.provider}</div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-top:10px">
+            <div>
+              <div class="price">฿${p.price}</div>
+              <div class="small">ราคาสินค้า</div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px">
+              <button class="btn" onclick="addToCart('${p.id}')">ใส่ตะกร้า</button>
+              <button class="btn secondary" onclick="openQuickBuy('${p.id}')">ซื้อเลย</button>
+            </div>
+          </div>
+        `;
+        productsEl.appendChild(card);
+      })
+    }
+
+    function addToCart(productId){
+      const prod = PRODUCTS.find(p=>p.id===productId);
+      cart.push(prod);
+      cartCount.textContent = cart.length;
+      alert('เพิ่มลงตะกร้า: '+prod.title);
+    }
+
+    function openQuickBuy(productId){
+      const prod = PRODUCTS.find(p=>p.id===productId);
+      openCheckout([prod]);
+    }
+
+    function openCart(){
+      if(cart.length===0){ alert('ตะกร้าว่าง'); return; }
+      openCheckout(cart);
+    }
+
+    function openCheckout(items){
+      modal.style.display='flex';
+      document.body.style.overflow='hidden';
+      modalContent.innerHTML = `
+        <h3>ตรวจสอบรายการ (${items.length})</h3>
+        <div style="margin-top:8px">
+          ${items.map((it,idx)=>`<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px dashed #eef7ff"><div>${it.title}</div><div>฿${it.price}</div></div>`).join('')}
+        </div>
+        <div style="margin-top:12px" class="field">
+          <label>ชื่อผู้สั่ง</label>
+          <input id="buyerName" placeholder="ชื่อ-นามสกุล" />
+        </div>
+        <div class="field">
+          <label>อีเมล (สำหรับรับโค้ด)</label>
+          <input id="buyerEmail" placeholder="example@mail.com" />
+        </div>
+        <div class="field">
+          <label>ช่องทางชำระ (ทดลอง)</label>
+          <select id="payMethod"><option>โอน/พร้อมเพย์</option><option>TrueMoney</option><option>บัตรเครดิต (ทดสอบ)</option></select>
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
+          <button class="btn secondary" onclick="closeModal()">ยกเลิก</button>
+          <button class="btn" onclick='placeOrder(${JSON.stringify(items)})'>ชำระ & รับโค้ด</button>
+        </div>
+        <div style="margin-top:10px;font-size:12px;color:var(--muted)">หมายเหตุ: นี่เป็นหน้าทดสอบ — เชื่อมต่อ payment gateway และระบบส่งอีเมลที่ backend เพื่อส่งโค้ดจริง</div>
+      `;
+    }
+
+    function closeModal(){
+      modal.style.display='none';
+      document.body.style.overflow='';
+      modalContent.innerHTML='';
+    }
+
+    // Simulate order placement — in production this should call your backend which charges customer
+    async function placeOrder(items){
+      const name = document.getElementById('buyerName').value.trim();
+      const email = document.getElementById('buyerEmail').value.trim();
+      if(!name || !email){ alert('กรุณากรอกชื่อและอีเมล'); return; }
+
+      // simulate processing
+      modalContent.innerHTML = '<div style="padding:20px;text-align:center">กำลังประมวลผลคำสั่งซื้อ... กรุณารอสักครู่</div>';
+      await new Promise(r=>setTimeout(r,900));
+
+      // Generate fake codes for each item (demo)
+      const delivered = items.map(it=>({
+        title: it.title,
+        price: it.price,
+        code: generateCode(12),
+        provider: it.provider
+      }));
+
+      // Show success + codes
+      modalContent.innerHTML = `
+        <h3>ชำระสำเร็จ — คำสั่งซื้อเรียบร้อย</h3>
+        <div class="order-success" style="margin-top:8px">
+          <div class="small">ส่งโค้ดไปยังอีเมล: <strong>${escapeHtml(email)}</strong></div>
+          <div class="small">หรือส่งผ่าน LINE: <a href="https://line.me/R/ti/p/%4010.bxbyiex" target="_blank">@10.bxbyiex</a></div>
+        </div>
+        <div style="margin-top:12px;display:grid;gap:8px">
+          ${delivered.map(d=>`<div>
+            <div style="font-weight:700">${d.title}</div>
+            <div class="codebox"><div>${d.code}</div><button class="copy-btn" onclick="copyToClipboard('${d.code}')">คัดลอก</button></div>
+          </div>`).join('')}
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+          <button class="btn" onclick="emailReceipt('${escapeJs(email)}', ${encodeURIComponent(JSON.stringify(delivered))})">ส่งอีเมลอีกครั้ง</button>
+          <button class="btn secondary" onclick="closeModal()">ปิด</button>
+        </div>
+      `;
+
+      // NOTE: In real deployment, your backend should:
+      // 1) Verify payment with payment gateway (callback or capture)
+      // 2) Select a real code from your supplier inventory
+      // 3) Mark code as delivered in DB
+      // 4) Send email to customer via email API (Sendgrid/Mailgun/SES) and optionally notify LINE via Messaging API
+
+      // clear cart (demo)
+      cart.length = 0; cartCount.textContent = 0;
+    }
+
+    function generateCode(len){
+      const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+      let out=''; for(let i=0;i<len;i++) out += chars[Math.floor(Math.random()*chars.length)];
+      return out;
+    }
+
+    function copyToClipboard(text){
+      navigator.clipboard.writeText(text).then(()=>alert('คัดลอกโค้ดแล้ว'));
+    }
+
+    function emailReceipt(email, deliveredJsonEncoded){
+      // For demo: open mailto with content. In production call your backend to send proper HTML email via an email provider.
+      let delivered;
+      try{ delivered = JSON.parse(decodeURIComponent(deliveredJsonEncoded)); }catch(e){ delivered = [] }
+      let body = 'สวัสดีครับ %0D%0A\nขอบคุณที่สั่งซื้อจาก Mumuji Store.%0D%0A%0D%0A';
+      delivered.forEach(d=>{ body += `${d.title} — โค้ด: ${d.code}%0D%0A`; });
+      body += '%0D%0Aขอบคุณครับ%0D%0A';
+      window.open(`mailto:${email}?subject=Mumuji%20Store%20-%20คำสั่งซื้อของคุณ&body=${body}`);
+    }
+
+    function openContactForm(){
+      window.open('https://line.me/R/ti/p/%40mumuji','_blank');
+    }
+
+    function escapeHtml(str){ return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+    function escapeJs(str){ return String(str).replace(/'/g,"\\'").replace(/"/g,'\"'); }
+
+    // small helpers
+    document.getElementById('openCart').addEventListener('click', openCart);
+    document.getElementById('year').textContent = new Date().getFullYear();
+    renderProducts();
+
+    // close modal when clicking outside
+    modal.addEventListener('click', (e)=>{ if(e.target===modal) closeModal(); })
+  </script>
+
+  <!-- Deployment notes -->
+  <!--
+    Integration checklist (สิ่งที่ต้องทำเมื่อต้องการใช้งานจริง):
+    1) โฮสต์ไฟล์นี้บน static hosting (Netlify / Vercel / S3 + CloudFront)
+    2) สร้าง backend (Node/Express, Python/Flask, PHP) สำหรับ endpoints:
+       - POST /api/create-order  (รับคำสั่งซื้อจาก frontend)
+       - POST /api/payment-callback (รับ callback จาก payment gateway)
+       - POST /api/deliver-code (ส่งโค้ดให้กับลูกค้า — โดย backend จะดึงโค้ดจาก inventory ที่คุณมี)
+    3) เชื่อมต่อ payment gateway (Omise / 2C2P / Omnichannel providers) และยืนยันการจ่ายเงินก่อนส่งโค้ด
+    4) ใช้ Email API (SendGrid/Mailgun/AWS SES) เพื่อส่งอีเมลโดย backend แทน mailto
+    5) กรณีต้องการส่งผ่าน LINE ใช้ LINE Messaging API หรือ LINE Notify
+    6) เก็บประวัติคำสั่งซื้อและสถานะโค้ดในฐานข้อมูล (MySQL/Postgres)
+
+    ตัวอย่าง flow (simplified):
+      Frontend -> POST /api/create-order -> Backend สร้าง order (status: pending)
+      Redirect ลูกค้าไปชำระกับ payment gateway
+      Payment gateway -> callback -> POST /api/payment-callback -> Backend ตรวจสอบ และถ้าเรียบร้อย backend เลือกโค้ดจาก inventory แล้ว POST /api/deliver-code หรือส่งอีเมลให้ลูกค้า
+  -->
+  <git init   
+git add .
+git commit -m "upload website"
+git branch -M main
+git remote add origin https://github.com/USERNAME/my-website.git
+git push -u origin main></git>
+
+</body>
+</html>
